@@ -1,9 +1,314 @@
-Test Cases Documentation
+================================ Boostly API - Test Cases
 
-Replace this file with documentation on how to run each use case from the problem.
+This document provides steps to test all core functionality of the Boostly API.
 
-For each core functionality (Recognition, Endorsements, Redemption), document:
-- How to test the feature
-- Steps to execute the test
-- Expected results
+Prerequisites
 
+Server is Running: Before running any tests, ensure the Flask server is running in your src/ directory:
+
+# (In your first terminal)
+python app.py
+
+
+You should see it running on http://127.0.0.1:5000.
+
+Using These Commands: All tests below are provided as cURL commands. You have two options:
+
+Terminal: Open a NEW terminal window and paste these commands one by one.
+
+Postman: You can import these commands directly into Postman.
+
+In Postman, click "Import" > "Raw Text".
+
+Paste one of the cURL commands below and click "Continue" > "Import".
+
+Test Data: We will create three students for testing. Their IDs will be 1, 2, and 3.
+
+Alice = ID 1
+
+Bob   = ID 2
+
+Charlie = ID 3
+
+Test Suite
+
+1. Setup - Create Students
+
+Test Case 1.1: Create Alice (ID 1)
+
+Feature: POST /students
+
+Steps: Run the following command in your terminal or Postman:
+
+curl -X POST [http://127.0.0.1:5000/students](http://127.0.0.1:5000/students) \
+-H "Content-Type: application/json" \
+-d '{"name": "Alice"}'
+
+
+Expected Result: A 201 status with Alice's new student object, showing id: 1 and sending_balance: 100.
+
+Test Case 1.2: Create Bob (ID 2)
+
+Feature: POST /students
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/students](http://127.0.0.1:5000/students) \
+-H "Content-Type: application/json" \
+-d '{"name": "Bob"}'
+
+
+Expected Result: A 201 status with Bob's new student object, showing id: 2.
+
+Test Case 1.3: Create Charlie (ID 3)
+
+Feature: POST /students
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/students](http://127.0.0.1:5000/students) \
+-H "Content-Type: application/json" \
+-d '{"name": "Charlie"}'
+
+
+Expected Result: A 201 status with Charlie's new student object, showing id: 3.
+
+2. Core Feature: Recognition
+
+Test Case 2.1: Successful Recognition
+
+Feature: POST /recognize
+
+Description: Alice (ID 1) sends 50 credits to Bob (ID 2).
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/recognize](http://127.0.0.1:5000/recognize) \
+-H "Content-Type: application/json" \
+-d '{"sender_id": 1, "recipient_id": 2, "amount": 50, "message": "Great job on the project!"}'
+
+
+Expected Result: A 201 status with the new recognition object (which will have id: 1).
+
+Test Case 2.2: Verify Balances After Recognition
+
+Feature: GET /students/<id>
+
+Description: Check Alice's (sender) and Bob's (recipient) balances.
+
+Steps (Run 2 commands):
+
+# 1. Check Alice (ID 1)
+curl [http://127.0.0.1:5000/students/1](http://127.0.0.1:5000/students/1)
+
+# 2. Check Bob (ID 2)
+curl [http://127.0.0.1:5000/students/2](http://127.0.0.1:5000/students/2)
+
+
+Expected Result:
+
+Alice's response will show "sending_balance": 50 and "monthly_spent": 50.
+
+Bob's response will show "redeemable_balance": 50.
+
+Test Case 2.3: [FAIL] Test Self-Recognition
+
+Feature: POST /recognize
+
+Description: Alice (ID 1) tries to send credits to herself (ID 1).
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/recognize](http://127.0.0.1:5000/recognize) \
+-H "Content-Type: application/json" \
+-d '{"sender_id": 1, "recipient_id": 1, "amount": 10}'
+
+
+Expected Result: A 400 error with the message: {"error": "Self-recognition is not allowed"}.
+
+Test Case 2.4: [FAIL] Test Insufficient Sending Balance
+
+Feature: POST /recognize
+
+Description: Alice (ID 1) has 50 credits left. She tries to send 60.
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/recognize](http://127.0.0.1:5000/recognize) \
+-H "Content-Type: application/json" \
+-d '{"sender_id": 1, "recipient_id": 2, "amount": 60}'
+
+
+Expected Result: A 400 error with the message: {"error": "Insufficient sending balance", "current_sending_balance": 50}.
+
+Test Case 2.5: [FAIL] Test Monthly Sending Limit
+
+Feature: POST /recognize
+
+Description: Alice (ID 1) has spent 50/100. She tries to send 60 more, which would exceed the 100 limit.
+
+Steps:
+
+First, send a valid 40-credit recognition:
+
+curl -X POST [http://127.0.0.1:5000/recognize](http://127.0.0.1:5000/recognize) \
+-H "Content-Type: application/json" \
+-d '{"sender_id": 1, "recipient_id": 2, "amount": 40}'
+
+
+(Alice has now spent 50 + 40 = 90. Her sending_balance is 10.)
+
+Now, try to send 20 more credits (which is over the 100 limit):
+
+curl -X POST [http://127.0.0.1:5000/recognize](http://127.0.0.1:5000/recognize) \
+-H "Content-Type: application/json" \
+-d '{"sender_id": 1, "recipient_id": 2, "amount": 20}'
+
+
+Expected Result: The first check (Insufficient Balance) will fail: {"error": "Insufficient sending balance", "current_sending_balance": 10}. If she had 20 in her balance, the second check would fail: {"error": "Monthly sending limit exceeded", ...}. This confirms both rules are working.
+
+3. Core Feature: Endorsements
+
+Test Case 3.1: Successful Endorsement
+
+Feature: POST /recognitions/<id>/endorse
+
+Description: Charlie (ID 3) endorses the first recognition (ID 1) that Alice sent to Bob.
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/recognitions/1/endorse](http://127.0.0.1:5000/recognitions/1/endorse) \
+-H "Content-Type: application/json" \
+-d '{"endorser_id": 3}'
+
+
+Expected Result: A 201 status with the message: {"message": "Endorsement successful", ..., "new_total_endorsements": 1}.
+
+Test Case 3.2: Verify Endorsement Count
+
+Feature: GET /students/<id>
+
+Description: Check Bob's (ID 2) details to see his new endorsement count.
+
+Steps: Run the following command:
+
+curl [http://127.0.0.1:5000/students/2](http://127.0.0.1:5000/students/2)
+
+
+Expected Result: Bob's student object will now include "total_endorsements_received": 1.
+
+Test Case 3.3: [FAIL] Test Duplicate Endorsement
+
+Feature: POST /recognitions/<id>/endorse
+
+Description: Charlie (ID 3) tries to endorse recognition (ID 1) again.
+
+Steps: Run the same command as Test 3.1:
+
+curl -X POST [http://127.0.0.1:5000/recognitions/1/endorse](http://127.0.0.1:5000/recognitions/1/endorse) \
+-H "Content-Type: application/json" \
+-d '{"endorser_id": 3}'
+
+
+Expected Result: A 409 (Conflict) error with the message: {"error": "You have already endorsed this recognition"}.
+
+4. Core Feature: Redemption
+
+Test Case 4.1: Successful Redemption
+
+Feature: POST /redeem
+
+Description: Bob (ID 2) has 90 credits (50 from 2.1, 40 from 2.5). He redeems 70.
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/redeem](http://127.0.0.1:5000/redeem) \
+-H "Content-Type: application/json" \
+-d '{"student_id": 2, "amount_to_redeem": 70}'
+
+
+Expected Result: A 200 status with the message: {"message": "Redemption successful", "credits_redeemed": 70, "voucher_value_inr": 350, "new_redeemable_balance": 20}.
+
+Test Case 4.2: [FAIL] Test Insufficient Redeemable Balance
+
+Feature: POST /redeem
+
+Description: Bob (ID 2) has 20 credits left. He tries to redeem 30.
+
+Steps: Run the following command:
+
+curl -X POST [http://127.0.0.1:5000/redeem](http://127.0.0.1:5000/redeem) \
+-H "Content-Type: application/json" \
+-d '{"student_id": 2, "amount_to_redeem": 30}'
+
+
+Expected Result: A 400 error with the message: {"error": "Insufficient redeemable balance", "current_redeemable_balance": 20}.
+
+5. Step-Up Challenge: Leaderboard
+
+Test Case 5.1: Get Leaderboard
+
+Feature: GET /leaderboard
+
+Description: Get the full leaderboard.
+
+Steps: Run the following command:
+
+curl [http://127.0.0.1:5000/leaderboard](http://127.0.0.1:5000/leaderboard)
+
+
+Expected Result: A 200 status. Bob (ID 2) will be Rank 1 with "total_credits_generated": 20, "total_recognitions_received": 2, and "total_endorsements_received": 1. (Note: total_credits_generated shows his current balance, not his all-time received).
+
+Test Case 5.2: Get Leaderboard with Limit
+
+Feature: GET /leaderboard?limit=1
+
+Description: Get only the top 1 student.
+
+Steps: Run the following command:
+
+curl [http://127.0.0.1:5000/leaderboard?limit=1](http://127.0.0.1:5000/leaderboard?limit=1)
+
+
+Expected Result: A 200 status with a JSON array containing only Bob (Rank 1).
+
+6. Step-Up Challenge: Monthly Reset (Manual Test)
+
+Test Case 6.1: Test Credit Reset and Carry-Forward
+
+Feature: check_and_apply_reset()
+
+Description: Manually set a user's last_reset date to the past to simulate a new month.
+
+Steps:
+
+Check Current State: Alice (ID 1) has sending_balance: 10 and monthly_spent: 90.
+
+Stop Server: Go to your server terminal and press Ctrl+C.
+
+Edit Database: Open the src/boostly.db file with a tool like "DB Browser for SQLite".
+
+Go to the "Browse Data" tab and select the student table.
+
+Find Alice (ID 1) and change her last_reset date from today's date to a date from last month (e.g., if today is 2025-11-13, change it to 2025-10-13).
+
+Click "Write Changes" and close the DB Browser.
+
+Restart Server:
+
+python app.py
+
+
+Trigger Reset: Run the get_student command for Alice (ID 1):
+
+curl [http://127.0.0.1:5000/students/1](http://127.0.0.1:5000/students/1)
+
+
+Expected Result: The check_and_apply_reset logic will run. The JSON response will show Alice's new balances:
+
+"sending_balance": 110 (100 for the new month + 10 unused credits carried forward)
+
+"monthly_spent": 0 (Reset for the new month)
+
+"last_reset": "YYYY-MM-DD" (Today's date)
+This confirms the reset and carry-forward logic is working.
