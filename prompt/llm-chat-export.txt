@@ -4,3 +4,4 @@ Replace this file with your exported LLM/AI assistant chat conversation.
 
 If you used LLMs or AI coding assistants (e.g., ChatGPT, Gemini Code Assist, Cursor AI), paste your complete conversation here.
 
+Link : https://gemini.google.com/share/27162a822cda
